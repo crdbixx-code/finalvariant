@@ -1,0 +1,17 @@
+name = "playbeat-digital-world"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "dist"
+
+[vars]
+PLAYBEATTV_API_HOST = "api.playbeattv.buzz"
+PLAYBEATTV_STREAM_HOST = "stream.playbeattv.buzz"
+PLAYBEATTV_ASSETS_HOST = "assets.playbeattv.buzz"
+APP_URL = "https://playbeatdigital.world"
+ALLOWED_ORIGIN = "https://playbeatdigital.world"
+R2_ENDPOINT = "https://002f71e9d503559f702c41c530a87f6a.r2.cloudflarestorage.com"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "playbeat-digital-db"
+database_id = "3e639a30-2e6a-4197-9e76-88c933d5a8ea"
