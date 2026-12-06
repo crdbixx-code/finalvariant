@@ -1057,8 +1057,16 @@ interface HealthPayload {
   timestamp: string;
 }
 
+interface R2ProbeResult {
+  configured: boolean;
+  state: 'active' | 'pending_activation' | 'invalid_credentials' | 'unreachable' | 'error' | 'not_configured';
+  detail?: string;
+  buckets?: string[];
+}
+
 function ApiServicesCard() {
   const [health, setHealth] = useState<HealthPayload | null>(null);
+  const [r2, setR2] = useState<R2ProbeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -1066,19 +1074,61 @@ function ApiServicesCard() {
     apiFetch<HealthPayload>('/api/health')
       .then((h) => alive && setHealth(h))
       .catch((e) => alive && setError(e instanceof Error ? e.message : 'API unreachable'));
+    apiFetch<R2ProbeResult>('/api/health/r2')
+      .then((p) => alive && setR2(p))
+      .catch(() => {});
     return () => {
       alive = false;
     };
   }, []);
 
   const eco = health?.ecosystem;
-  const services: { label: string; ready: boolean | null; note: string }[] = [
-    { label: 'REST API Server', ready: health ? health.status === 'ok' : null, note: '/api/* routes (auth, catalog, transactions, admin)' },
-    { label: 'Google OAuth Sign-In', ready: eco ? eco.googleOAuthReady : null, note: 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET secrets' },
-    { label: 'Cloudflare R2 Storage', ready: eco ? eco.cloudflareR2Ready : null, note: 'CLOUDFLARE_API_TOKEN + R2_ENDPOINT secrets' },
-    { label: 'MongoDB Persistence', ready: eco ? eco.mongodbReady : null, note: 'MONGODB_URI secret (falls back to in-memory store)' },
-    { label: 'ads.txt', ready: eco ? eco.adsTxtReady : null, note: 'Monetization authorization file served' },
+  type Tone = 'ok' | 'warn' | 'bad' | 'idle';
+  type Service = { label: string; ready: boolean | null; note: string; badge: string; tone: Tone };
+
+  const r2Row: Service = (() => {
+    const configured = eco ? eco.cloudflareR2Ready : false;
+    if (!configured) return { label: 'Cloudflare R2 Storage', ready: false, note: 'R2_ENDPOINT + R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY secrets', badge: 'NOT CONFIGURED', tone: 'warn' as Tone };
+    const s = r2?.state;
+    if (!s) return { label: 'Cloudflare R2 Storage', ready: null, note: 'probing S3 endpoint…', badge: '—', tone: 'idle' as Tone };
+    if (s === 'active') return { label: 'Cloudflare R2 Storage', ready: true, note: r2?.buckets?.length ? `live bucket API · ${r2.buckets.length} bucket(s)` : 'live bucket API verified', badge: 'ENABLED', tone: 'ok' as Tone };
+    if (s === 'pending_activation') return { label: 'Cloudflare R2 Storage', ready: false, note: r2?.detail || 'activate R2 in the Cloudflare dashboard (one-time)', badge: 'PENDING ACTIVATION', tone: 'warn' as Tone };
+    if (s === 'invalid_credentials') return { label: 'Cloudflare R2 Storage', ready: false, note: r2?.detail || 'S3 credentials rejected', badge: 'CREDENTIALS REJECTED', tone: 'bad' as Tone };
+    if (s === 'unreachable') return { label: 'Cloudflare R2 Storage', ready: false, note: r2?.detail || 'S3 endpoint unreachable', badge: 'UNREACHABLE', tone: 'bad' as Tone };
+    return { label: 'Cloudflare R2 Storage', ready: false, note: r2?.detail || 'probe error', badge: 'ERROR', tone: 'bad' as Tone };
+  })();
+
+  const services: Service[] = [
+    { label: 'REST API Server', ready: health ? health.status === 'ok' : null, note: '/api/* routes (auth, catalog, transactions, admin)', badge: 'ENABLED', tone: 'ok' },
+    { label: 'Google OAuth Sign-In', ready: eco ? eco.googleOAuthReady : null, note: 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET secrets', badge: 'ENABLED', tone: 'ok' },
+    r2Row,
+    { label: 'MongoDB Persistence', ready: eco ? eco.mongodbReady : null, note: 'MONGODB_URI secret (falls back to in-memory store)', badge: 'NOT CONFIGURED', tone: 'warn' },
+    { label: 'ads.txt', ready: eco ? eco.adsTxtReady : null, note: 'Monetization authorization file served', badge: 'ENABLED', tone: 'ok' },
   ];
+  // derive badge/tone from readiness for the env-flag rows (R2 row is explicit)
+  for (const row of services) {
+    if (row === r2Row) continue;
+    if (row.ready === false) {
+      row.badge = 'NOT CONFIGURED';
+      row.tone = 'warn';
+    } else if (row.ready === null) {
+      row.badge = '—';
+      row.tone = 'idle';
+    }
+  }
+
+  const toneClass: Record<Tone, string> = {
+    ok: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10',
+    warn: 'text-amber-300 border-amber-500/30 bg-amber-500/10',
+    bad: 'text-rose-300 border-rose-500/30 bg-rose-500/10',
+    idle: 'text-slate-400 border-white/10 bg-white/[0.04]',
+  };
+  const dotClass: Record<Tone, string> = {
+    ok: 'bg-emerald-400',
+    warn: 'bg-amber-400',
+    bad: 'bg-rose-400',
+    idle: 'bg-slate-600',
+  };
 
   return (
     <div className="rounded-xl bg-[#080D1C] border border-white/[0.08] p-4 space-y-3">
@@ -1091,26 +1141,13 @@ function ApiServicesCard() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
         {services.map((s) => (
           <div key={s.label} className="flex items-center gap-2.5 p-2.5 rounded-lg bg-[#0D1324] border border-white/[0.06]">
-            <span
-              aria-hidden
-              className={`h-2 w-2 rounded-full shrink-0 ${
-                s.ready === true ? 'bg-emerald-400' : s.ready === false ? 'bg-amber-400' : 'bg-slate-600'
-              }`}
-            />
+            <span aria-hidden className={`h-2 w-2 rounded-full shrink-0 ${dotClass[s.tone]}`} />
             <div className="min-w-0">
               <p className="text-white font-semibold truncate">{s.label}</p>
               <p className="text-slate-500 truncate">{s.note}</p>
             </div>
-            <span
-              className={`ml-auto shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
-                s.ready === true
-                  ? 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10'
-                  : s.ready === false
-                    ? 'text-amber-300 border-amber-500/30 bg-amber-500/10'
-                    : 'text-slate-400 border-white/10 bg-white/[0.04]'
-              }`}
-            >
-              {s.ready === true ? 'ENABLED' : s.ready === false ? 'NOT CONFIGURED' : '—'}
+            <span className={`ml-auto shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${toneClass[s.tone]}`}>
+              {s.badge}
             </span>
           </div>
         ))}
@@ -1124,6 +1161,11 @@ function ApiServicesCard() {
           </div>
         )}
       </div>
+      {r2?.state === 'pending_activation' && (
+        <p className="text-[11px] text-amber-300/80">
+          R2 one-time activation: dash.cloudflare.com → R2 → “Activate R2” (requires a billing method on file). This card turns green automatically once active.
+        </p>
+      )}
       {error && <p className="text-[11px] text-amber-300/80">API service unreachable: {error}</p>}
     </div>
   );

@@ -15,6 +15,7 @@ import type {
 } from '../types/platform.ts';
 import { store, USDT_TRC20_DEPOSIT_ADDRESS } from './store.ts';
 import { importer } from './importer.ts';
+import { probeR2 } from './r2.ts';
 import {
   attachOptionalAuth,
   createRateLimiter,
@@ -55,6 +56,19 @@ apiRouter.get('/health', (_req, res: Response) => {
     },
     timestamp: new Date().toISOString(),
   });
+});
+
+// Live R2 service probe (S3 ListBuckets against the account endpoint)
+apiRouter.get('/health/r2', async (_req, res: Response) => {
+  try {
+    res.json(await probeR2());
+  } catch (err) {
+    res.json({
+      configured: false,
+      state: 'error',
+      detail: err instanceof Error ? err.message : 'R2 probe failed',
+    });
+  }
 });
 
 apiRouter.get('/stats', (_req, res: Response) => {
