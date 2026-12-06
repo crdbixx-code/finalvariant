@@ -8,7 +8,8 @@
     "build": "vite build",
     "start": "node server.ts",
     "lint": "tsc --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "db:migrate": "tsx scripts/dbMigrate.ts"
   },
   "dependencies": {
     "@google/genai": "^0.7.0",
@@ -19,6 +20,7 @@
     "express": "^5.2.1",
     "hls.js": "^1.7.3",
     "lucide-react": "^1.52.0",
+    "pg": "^8.13.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tailwind-merge": "^3.7.0",
@@ -27,6 +29,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22.14.0",
+    "@types/pg": "^8.11.10",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^4.3.4",

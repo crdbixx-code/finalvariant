@@ -16,6 +16,7 @@ import type {
 import { store, USDT_TRC20_DEPOSIT_ADDRESS } from './store.ts';
 import { importer } from './importer.ts';
 import { probeR2 } from './r2.ts';
+import { probeDatabase } from './db.ts';
 import {
   attachOptionalAuth,
   createRateLimiter,
@@ -40,7 +41,8 @@ apiRouter.use(attachOptionalAuth);
 // ==========================================
 // 1. HEALTH & ECOSYSTEM STATUS
 // ==========================================
-apiRouter.get('/health', (_req, res: Response) => {
+apiRouter.get('/health', async (_req, res: Response) => {
+  const database = await probeDatabase();
   res.json({
     status: 'ok',
     platform: 'PlaybeatDigital.world',
@@ -54,6 +56,7 @@ apiRouter.get('/health', (_req, res: Response) => {
       googleOAuthReady: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
       adsTxtReady: true,
     },
+    database,
     timestamp: new Date().toISOString(),
   });
 });

@@ -1054,6 +1054,7 @@ interface HealthPayload {
   status: string;
   platform: string;
   ecosystem: HealthEcosystem;
+  database?: { configured: boolean; connected: boolean; engine?: string; latencyMs?: number; error?: string };
   timestamp: string;
 }
 
@@ -1098,16 +1099,26 @@ function ApiServicesCard() {
     return { label: 'Cloudflare R2 Storage', ready: false, note: r2?.detail || 'probe error', badge: 'ERROR', tone: 'bad' as Tone };
   })();
 
+  const dbRow: Service = (() => {
+    const d = health?.database;
+    const label = 'Production Database (Neon Postgres)';
+    if (!d) return { label, ready: null, note: 'probing…', badge: '—', tone: 'idle' as Tone };
+    if (!d.configured) return { label, ready: false, note: 'DATABASE_URL — Neon pooled connection string', badge: 'NOT CONFIGURED', tone: 'warn' as Tone };
+    if (d.connected) return { label, ready: true, note: d.latencyMs != null ? `SELECT 1 ok · ${d.latencyMs}ms · pb_platform_state` : 'SELECT 1 ok · pb_platform_state', badge: 'LIVE', tone: 'ok' as Tone };
+    return { label, ready: false, note: d.error || 'connection failed', badge: 'DB ERROR', tone: 'bad' as Tone };
+  })();
+
   const services: Service[] = [
     { label: 'REST API Server', ready: health ? health.status === 'ok' : null, note: '/api/* routes (auth, catalog, transactions, admin)', badge: 'ENABLED', tone: 'ok' },
+    dbRow,
     { label: 'Google OAuth Sign-In', ready: eco ? eco.googleOAuthReady : null, note: 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET secrets', badge: 'ENABLED', tone: 'ok' },
     r2Row,
     { label: 'MongoDB Persistence', ready: eco ? eco.mongodbReady : null, note: 'MONGODB_URI secret (falls back to in-memory store)', badge: 'NOT CONFIGURED', tone: 'warn' },
     { label: 'ads.txt', ready: eco ? eco.adsTxtReady : null, note: 'Monetization authorization file served', badge: 'ENABLED', tone: 'ok' },
   ];
-  // derive badge/tone from readiness for the env-flag rows (R2 row is explicit)
+  // derive badge/tone from readiness for the env-flag rows (R2 and DB rows are explicit)
   for (const row of services) {
-    if (row === r2Row) continue;
+    if (row === r2Row || row === dbRow) continue;
     if (row.ready === false) {
       row.badge = 'NOT CONFIGURED';
       row.tone = 'warn';

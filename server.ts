@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { apiRouter, handleGoogleOAuthCallback } from './src/server/routes.ts';
+import { store } from './src/server/store.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -75,6 +76,9 @@ async function startServer() {
       res.sendFile(path.resolve(distDir, 'index.html'));
     });
   }
+
+  // Live production persistence: hydrate platform state from Neon Postgres when DATABASE_URL is set
+  await store.init();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`[PlaybeatDigital.world] Server listening on http://0.0.0.0:${PORT} (${isProd ? 'production' : 'development'})`);
