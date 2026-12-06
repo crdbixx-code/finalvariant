@@ -558,6 +558,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
                     </div>
                   </div>
 
+                  {/* API Services & Integrations — live status */}
+                  <ApiServicesCard />
+
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <div className="rounded-xl bg-[#080D1C] border border-white/[0.08] p-4 space-y-2.5">
                       <h3 className="text-sm font-bold text-white">Recent Transactions</h3>
@@ -1029,3 +1032,99 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({
     </div>
   );
 };
+
+/* ==========================================
+   API Services & Integrations — live status card
+   Reads /api/health (public) and surfaces each backend
+   service readiness in the dashboard Overview tab.
+   ========================================== */
+
+interface HealthEcosystem {
+  main: string;
+  companionApi: string;
+  companionStream: string;
+  companionAssets: string;
+  cloudflareR2Ready: boolean;
+  mongodbReady: boolean;
+  googleOAuthReady: boolean;
+  adsTxtReady: boolean;
+}
+
+interface HealthPayload {
+  status: string;
+  platform: string;
+  ecosystem: HealthEcosystem;
+  timestamp: string;
+}
+
+function ApiServicesCard() {
+  const [health, setHealth] = useState<HealthPayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    apiFetch<HealthPayload>('/api/health')
+      .then((h) => alive && setHealth(h))
+      .catch((e) => alive && setError(e instanceof Error ? e.message : 'API unreachable'));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const eco = health?.ecosystem;
+  const services: { label: string; ready: boolean | null; note: string }[] = [
+    { label: 'REST API Server', ready: health ? health.status === 'ok' : null, note: '/api/* routes (auth, catalog, transactions, admin)' },
+    { label: 'Google OAuth Sign-In', ready: eco ? eco.googleOAuthReady : null, note: 'GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET secrets' },
+    { label: 'Cloudflare R2 Storage', ready: eco ? eco.cloudflareR2Ready : null, note: 'CLOUDFLARE_API_TOKEN + R2_ENDPOINT secrets' },
+    { label: 'MongoDB Persistence', ready: eco ? eco.mongodbReady : null, note: 'MONGODB_URI secret (falls back to in-memory store)' },
+    { label: 'ads.txt', ready: eco ? eco.adsTxtReady : null, note: 'Monetization authorization file served' },
+  ];
+
+  return (
+    <div className="rounded-xl bg-[#080D1C] border border-white/[0.08] p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-bold text-white">API Services & Integrations</h3>
+        <span className="text-[10px] text-slate-500 font-mono-tabular">
+          {health ? `live · ${new Date(health.timestamp).toLocaleTimeString()}` : error ? 'offline' : 'checking…'}
+        </span>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+        {services.map((s) => (
+          <div key={s.label} className="flex items-center gap-2.5 p-2.5 rounded-lg bg-[#0D1324] border border-white/[0.06]">
+            <span
+              aria-hidden
+              className={`h-2 w-2 rounded-full shrink-0 ${
+                s.ready === true ? 'bg-emerald-400' : s.ready === false ? 'bg-amber-400' : 'bg-slate-600'
+              }`}
+            />
+            <div className="min-w-0">
+              <p className="text-white font-semibold truncate">{s.label}</p>
+              <p className="text-slate-500 truncate">{s.note}</p>
+            </div>
+            <span
+              className={`ml-auto shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                s.ready === true
+                  ? 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10'
+                  : s.ready === false
+                    ? 'text-amber-300 border-amber-500/30 bg-amber-500/10'
+                    : 'text-slate-400 border-white/10 bg-white/[0.04]'
+              }`}
+            >
+              {s.ready === true ? 'ENABLED' : s.ready === false ? 'NOT CONFIGURED' : '—'}
+            </span>
+          </div>
+        ))}
+        {eco && (
+          <div className="p-2.5 rounded-lg bg-[#0D1324] border border-white/[0.06] md:col-span-2">
+            <p className="text-slate-400">
+              Companion endpoints: <span className="text-blue-300">{eco.companionApi}</span> ·{' '}
+              <span className="text-blue-300">{eco.companionStream}</span> ·{' '}
+              <span className="text-blue-300">{eco.companionAssets}</span>
+            </p>
+          </div>
+        )}
+      </div>
+      {error && <p className="text-[11px] text-amber-300/80">API service unreachable: {error}</p>}
+    </div>
+  );
+}
